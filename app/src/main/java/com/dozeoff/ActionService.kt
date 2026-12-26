@@ -51,12 +51,10 @@ class ActionService : Service() {
         val app = Timer.targetApp(this)
 
         // Stop the sound first, so it goes quiet even if a later step fails.
-        if (action == Action.PAUSE_APP) return pauseApp(checkNotNull(app) { "no app chosen" })
         pauseEverything()
 
         return when (action) {
             Action.PAUSE_ALL -> pauseReport()
-            Action.PAUSE_APP -> error("handled above")
             Action.CLOSE_APP -> Shell.connect(this).use {
                 val target = checkNotNull(app) { "no app chosen" }
                 check(target !in Apps.protectedPackages(this)) { "$target is protected" }
@@ -82,15 +80,7 @@ class ActionService : Service() {
         return "Powering off."
     }
 
-    private fun pauseApp(app: String): String {
-        check(MediaListener.isEnabled(this)) { "notification access is off" }
-        return if (MediaListener.pause(this, app) > 0) "Paused the app."
-        else "That app had nothing playing."
-    }
-
     private fun pauseEverything() {
-        if (MediaListener.isEnabled(this)) MediaListener.pause(this, null)
-
         val audio = getSystemService(AudioManager::class.java)
         audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE))
         audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE))

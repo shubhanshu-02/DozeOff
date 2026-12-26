@@ -1,6 +1,6 @@
 # DozeOff
 
-Sleep timer for Android 8+. When it ends it can pause all media, pause one app,
+Sleep timer for Android 8+. When it ends it can pause all media,
 force-close one app, close recent apps, or power off the phone.
 
 ## Build
@@ -8,11 +8,13 @@ force-close one app, close recent apps, or power off the phone.
 APK: `app/build/outputs/apk/debug/app-debug.apk` (needs the Android SDK and JDK 17+).
 
 ## Phone setup
-- **Pause all:** nothing needed. Notification access makes it more reliable.
-- **Pause one app:** notification access. For a sideloaded APK on Android 13+, first use
-  App info > menu > Allow restricted settings.
+- **Pause all:** nothing needed.
 - **Force-close, close recents, power off** (Android 11+): tap "Set up" in the app and pair
   once through Developer options > Wireless debugging. No other app is needed.
+
+## Keep these permissions out
+Google Play Protect blocks installing a downloaded APK that declares notification access,
+accessibility, or SMS reading/receiving. DozeOff declares none of them.
 
 ## Limits of the wireless debugging method
 - The phone must be on Wi-Fi when the timer ends. Without it, playback is only paused.
