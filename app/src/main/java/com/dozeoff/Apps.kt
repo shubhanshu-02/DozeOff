@@ -21,6 +21,13 @@ object Apps {
             .sortedBy { it.label.lowercase() }
     }
 
+    /** Apps that offer playback controls to the system, which is how music and video apps work. */
+    fun mediaPackages(context: Context): Set<String> =
+        context.packageManager
+            .queryIntentServices(Intent("android.media.browse.MediaBrowserService"), 0)
+            .map { it.serviceInfo.packageName }
+            .toSet()
+
     /**
      * Apps that must never be force-stopped. Force-stopping cancels an app's alarms,
      * so clock and alarm apps are on the list.

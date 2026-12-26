@@ -9,12 +9,17 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 
-enum class Action(val label: String, val needsShell: Boolean, val needsApp: Boolean) {
-    PAUSE_ALL("Pause all audio and video", false, false),
-    PAUSE_APP("Pause one app", false, true),
-    CLOSE_APP("Force-close one app", true, true),
-    CLOSE_RECENTS("Close all recent apps", true, false),
-    POWER_OFF("Power off the phone", true, false),
+enum class Action(
+    val label: String,
+    val description: String,
+    val needsShell: Boolean,
+    val needsApp: Boolean,
+) {
+    PAUSE_ALL("Pause everything", "Stops any music or video", false, false),
+    PAUSE_APP("Pause one app", "Everything else keeps playing", false, true),
+    CLOSE_APP("Close one app", "Shuts it down completely", true, true),
+    CLOSE_RECENTS("Close recent apps", "Clock apps are left alone", true, false),
+    POWER_OFF("Turn off phone", "Alarms may not ring", true, false),
 }
 
 /** The single sleep timer: saved settings, the system alarm and the countdown notification. */
@@ -52,11 +57,14 @@ object Timer {
         return end.takeIf { sameBoot && it > System.currentTimeMillis() }
     }
 
-    fun start(context: Context, endsAt: Long) {
+    /** When the running timer was started, for drawing progress. */
+    fun startedAt(context: Context) = prefs(context).getLong("startedAt", 0)
+
+    fun start(context: Context, endsAt: Long, startedAt: Long = System.currentTimeMillis()) {
         context.getSystemService(AlarmManager::class.java).setExactAndAllowWhileIdle(
             AlarmManager.RTC_WAKEUP, endsAt, broadcast(context, TimerReceiver.FIRE)
         )
-        prefs(context).edit().putLong("endsAt", endsAt).putInt("boot", bootCount(context)).apply()
+        prefs(context).edit().putLong("endsAt", endsAt).putLong("startedAt", startedAt).putInt("boot", bootCount(context)).apply()
 
         val countdown = notification(context, "Sleep timer", action(context).label)
             .setOngoing(true)
@@ -75,7 +83,7 @@ object Timer {
 
     fun extend(context: Context) {
         val end = endsAt(context) ?: return
-        start(context, end + EXTEND_MINUTES * 60_000L)
+        start(context, end + EXTEND_MINUTES * 60_000L, startedAt(context))
     }
 
     fun cancel(context: Context) {

@@ -1,81 +1,234 @@
 package com.dozeoff
 
 import android.Manifest
-import android.app.Activity
 import android.app.AlarmManager
-import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
 import android.text.format.DateFormat
 import android.text.format.DateUtils
-import android.view.View
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
-import android.widget.Button
-import android.widget.EditText
-import android.widget.Spinner
-import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.dp
+import com.dozeoff.ui.ActionMenu
+import com.dozeoff.ui.AppSheet
+import com.dozeoff.ui.DozeTheme
+import com.dozeoff.ui.HomeEvents
+import com.dozeoff.ui.HomeScreen
+import com.dozeoff.ui.HomeState
+import com.dozeoff.ui.Need
+import com.dozeoff.ui.Backdrop
+import com.dozeoff.ui.RunningScreen
+import com.dozeoff.ui.RunningState
+import com.dozeoff.ui.SetupScreen
+import com.dozeoff.ui.TimeDialog
+import kotlinx.coroutines.delay
 import java.util.Date
 
-class MainActivity : Activity() {
-    private lateinit var minutes: EditText
-    private lateinit var actions: Spinner
-    private lateinit var apps: Spinner
-    private lateinit var setup: TextView
-    private lateinit var fix: Button
-    private lateinit var countdown: TextView
+private enum class Popup { NONE, ACTIONS, APPS, TIME }
 
-    private val handler = Handler(Looper.getMainLooper())
-    private val tick = object : Runnable {
-        override fun run() {
-            showTimer()
-            handler.postDelayed(this, 500)
-        }
-    }
-
-    private val selectedAction get() = Action.entries[actions.selectedItemPosition]
-    private val selectedApp get() = (apps.selectedItem as AppEntry?)?.packageName
+class MainActivity : ComponentActivity() {
+    /** Bumped whenever saved state or permissions may have changed. */
+    private var version by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContentView(R.layout.main)
-        minutes = findViewById(R.id.minutes)
-        actions = findViewById(R.id.actions)
-        apps = findViewById(R.id.apps)
-        setup = findViewById(R.id.setup)
-        fix = findViewById(R.id.fix)
-        countdown = findViewById(R.id.countdown)
+        val bars = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
 
-        minutes.setText(Timer.minutes(this).toString())
-        mapOf(R.id.preset15 to 15, R.id.preset30 to 30, R.id.preset45 to 45, R.id.preset60 to 60)
-            .forEach { (id, value) ->
-                findViewById<View>(id).setOnClickListener { minutes.setText(value.toString()) }
+        val media = Apps.mediaPackages(this)
+        val apps = Apps.launchable(this).sortedBy { it.packageName !in media }
+        val mediaCount = apps.count { it.packageName in media }
+        setContent { DozeTheme { Backdrop { App(apps, mediaCount) } } }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        version++
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    private fun App(apps: List<AppEntry>, mediaCount: Int) {
+        var popup by remember { mutableStateOf(Popup.NONE) }
+        var menuAnchor by remember { mutableStateOf(Rect.Zero) }
+        // The page frosts over behind the menu (Android 12 and newer).
+        val frost by animateDpAsState(if (popup == Popup.ACTIONS) 18.dp else 0.dp, label = "frost")
+        var settingUp by remember { mutableStateOf(false) }
+        var warning by remember { mutableStateOf<String?>(null) }
+        var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+        LaunchedEffect(Unit) {
+            while (true) {
+                now = System.currentTimeMillis()
+                delay(500)
             }
-
-        actions.adapter = adapter(Action.entries.map { it.label })
-        actions.setSelection(Timer.action(this).ordinal)
-        val installed = Apps.launchable(this)
-        apps.adapter = adapter(installed)
-        apps.setSelection(installed.indexOfFirst { it.packageName == Timer.targetApp(this) }.coerceAtLeast(0))
-        actions.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
-            override fun onItemSelected(parent: AdapterView<*>?, view: View?, position: Int, id: Long) =
-                showSetup()
-
-            override fun onNothingSelected(parent: AdapterView<*>?) = Unit
         }
 
-        findViewById<Button>(R.id.start).setOnClickListener { startTimer() }
-        findViewById<Button>(R.id.extend).setOnClickListener { Timer.extend(this); showTimer() }
-        findViewById<Button>(R.id.cancel).setOnClickListener { Timer.cancel(this); showTimer() }
+        // Reading [version] makes this screen re-read saved state after a change.
+        version
+        val minutes = Timer.minutes(this)
+        val action = Timer.action(this)
+        val app = apps.firstOrNull { it.packageName == Timer.targetApp(this) }
+        val end = Timer.endsAt(this)?.takeIf { it > now }
 
+        fun choose(minutes: Int = Timer.minutes(this), action: Action = Timer.action(this), app: String? = Timer.targetApp(this)) {
+            Timer.save(this, minutes, action, app, false)
+            version++
+        }
+
+        when {
+            end != null -> {
+                val total = (end - Timer.startedAt(this)).coerceAtLeast(1)
+                RunningScreen(
+                    RunningState(
+                        remaining = DateUtils.formatElapsedTime((end - now) / 1000),
+                        fraction = (end - now).toFloat() / total,
+                        endsAt = clock(end),
+                        action = action,
+                        appLabel = app?.label,
+                    ),
+                    onExtend = { Timer.extend(this); version++ },
+                    onCancel = { Timer.cancel(this); version++ },
+                )
+            }
+            settingUp -> {
+                BackHandler { settingUp = false }
+                SetupScreen(
+                    done = Shell.isPaired(this),
+                    onBack = { settingUp = false },
+                    onAboutPhone = { open(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) },
+                    onDeveloperOptions = ::startPairing,
+                )
+            }
+            else -> {
+                val need = when {
+                    action == Action.PAUSE_APP && !MediaListener.isEnabled(this) -> Need.NOTIFICATION_ACCESS
+                    action.needsShell && !Shell.isSupported() -> Need.NEWER_ANDROID
+                    action.needsShell && !Shell.isPaired(this) -> Need.WIRELESS_SETUP
+                    else -> Need.NOTHING
+                }
+                Box(Modifier.blur(frost)) { HomeScreen(
+                    HomeState(minutes, clock(now + minutes * 60_000L), action, app, need, !fromPlayStore()),
+                    HomeEvents(
+                        minutes = { choose(minutes = it) },
+                        customTime = { popup = Popup.TIME },
+                        chooseAction = { menuAnchor = it; popup = Popup.ACTIONS },
+                        chooseApp = { popup = Popup.APPS },
+                        fix = {
+                            if (need == Need.WIRELESS_SETUP) settingUp = true
+                            else open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                        },
+                        setup = { settingUp = true },
+                        appInfo = {
+                            open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+                        },
+                        start = {
+                            when {
+                                action.needsApp && app == null -> popup = Popup.APPS
+                                action == Action.CLOSE_APP && app?.packageName in Apps.protectedPackages(this@MainActivity) ->
+                                    toast("DozeOff won't close that app, so your alarms and phone keep working.")
+                                else -> warning = warnings(action).also { if (it == null) start() }
+                            }
+                        },
+                    ),
+                ) }
+            }
+        }
+
+        when (popup) {
+            Popup.NONE -> Unit
+            Popup.TIME -> TimeDialog(minutes, { popup = Popup.NONE }) { choose(minutes = it); popup = Popup.NONE }
+            Popup.ACTIONS -> ActionMenu(
+                menuAnchor, action,
+                onPick = { choose(action = it); popup = Popup.NONE },
+                onDismiss = { popup = Popup.NONE },
+            )
+            Popup.APPS -> ModalBottomSheet(
+                onDismissRequest = { popup = Popup.NONE },
+                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+            ) {
+                AppSheet(apps, mediaCount) { choose(app = it.packageName); popup = Popup.NONE }
+            }
+        }
+
+        warning?.let { text ->
+            AlertDialog(
+                onDismissRequest = { warning = null },
+                title = { Text("Before you sleep") },
+                text = { Text(text) },
+                confirmButton = { TextButton({ warning = null; start() }) { Text("Start anyway") } },
+                dismissButton = { TextButton({ warning = null }) { Text("Go back") } },
+            )
+        }
+    }
+
+    private fun warnings(action: Action): String? {
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        val onWifi = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
+            ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        val alarm = getSystemService(AlarmManager::class.java).nextAlarmClock
+        return buildList {
+            if (action.needsShell && !onWifi) {
+                add("You're not on Wi-Fi. Playback will pause, but nothing will be closed or turned off.")
+            }
+            if (action == Action.POWER_OFF && alarm != null) {
+                val time = DateFormat.format("EEE h:mm a", Date(alarm.triggerTime))
+                add("You have an alarm on $time. Most phones don't ring alarms while off.")
+            }
+        }.joinToString("\n\n").ifEmpty { null }
+    }
+
+    private fun start() {
+        askForNotifications()
+        val minutes = Timer.minutes(this)
+        val action = Timer.action(this)
+        // Starting a power-off timer past the warning accepts that an alarm may not ring.
+        val alarmAccepted = action == Action.POWER_OFF &&
+            getSystemService(AlarmManager::class.java).nextAlarmClock != null
+        Timer.save(this, minutes, action, Timer.targetApp(this), alarmAccepted)
+        Timer.start(this, System.currentTimeMillis() + minutes * 60_000L)
+        version++
+    }
+
+    private fun startPairing() {
+        if (!Timer.manager(this).areNotificationsEnabled()) {
+            askForNotifications()
+            toast("Allow notifications, then tap again. The pairing code is typed into one.")
+            return
+        }
+        PairingReceiver.ask(this, "Type the 6-digit pairing code here.")
+        open(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
+    }
+
+    private fun askForNotifications() {
         if (Build.VERSION.SDK_INT >= 33 &&
             checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
@@ -83,122 +236,15 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-        showSetup()
-        tick.run()
-    }
+    private fun fromPlayStore() = Build.VERSION.SDK_INT >= 30 && runCatching {
+        packageManager.getInstallSourceInfo(packageName).installingPackageName == "com.android.vending"
+    }.getOrDefault(false)
 
-    override fun onPause() {
-        handler.removeCallbacks(tick)
-        super.onPause()
-    }
+    private fun clock(time: Long) = DateFormat.getTimeFormat(this).format(Date(time))
 
-    private fun <T> adapter(items: List<T>) =
-        ArrayAdapter(this, android.R.layout.simple_spinner_item, items).apply {
-            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        }
+    private fun toast(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
-    /** Shows only what the selected action needs. */
-    private fun showSetup() {
-        val action = selectedAction
-        apps.visibility = if (action.needsApp) View.VISIBLE else View.GONE
-
-        val (message, button) = when {
-            action == Action.PAUSE_APP && !MediaListener.isEnabled(this) ->
-                "Allow notification access so DozeOff can pause that app." to "Open settings"
-            action.needsShell && !Shell.isSupported() ->
-                "This needs Android 11 or newer." to null
-            action.needsShell && !Shell.isPaired(this) ->
-                "This needs a one-time setup using Android's wireless debugging." to "Set up"
-            action.needsShell ->
-                "Keep Wi-Fi connected. This cannot work without it when the timer ends." to "Set up again"
-            else -> null to null
-        }
-        setup.text = message
-        setup.visibility = if (message == null) View.GONE else View.VISIBLE
-        fix.text = button
-        fix.visibility = if (button == null) View.GONE else View.VISIBLE
-        fix.setOnClickListener {
-            if (action.needsShell) explainPairing()
-            else startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        }
-    }
-
-    private fun explainPairing() {
-        if (!Timer.manager(this).areNotificationsEnabled()) {
-            Toast.makeText(this, "Allow DozeOff's notifications first.", Toast.LENGTH_LONG).show()
-            return
-        }
-        AlertDialog.Builder(this)
-            .setTitle("One-time setup")
-            .setMessage(R.string.pairing_steps)
-            .setPositiveButton("Open developer options") { _, _ ->
-                PairingReceiver.ask(this, "Type the 6-digit pairing code here.")
-                startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
-    }
-
-    private fun onWifi(): Boolean {
-        val connectivity = getSystemService(ConnectivityManager::class.java)
-        return connectivity.getNetworkCapabilities(connectivity.activeNetwork)
-            ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
-    }
-
-    private fun showTimer() {
-        val end = Timer.endsAt(this)
-        findViewById<View>(R.id.running).visibility = if (end == null) View.GONE else View.VISIBLE
-        if (end != null) {
-            val seconds = (end - System.currentTimeMillis()) / 1000
-            countdown.text = DateUtils.formatElapsedTime(seconds)
-        }
-    }
-
-    private fun startTimer() {
-        val length = minutes.text.toString().toIntOrNull()
-        val action = selectedAction
-        val app = selectedApp
-        val problem = when {
-            length == null || length !in 1..720 -> "Enter 1 to 720 minutes."
-            action.needsApp && app == null -> "Choose an app."
-            action == Action.PAUSE_APP && !MediaListener.isEnabled(this) -> "Allow notification access first."
-            action.needsShell && !Shell.isPaired(this) -> "Finish the one-time setup first."
-            action == Action.CLOSE_APP && app in Apps.protectedPackages(this) ->
-                "That app is protected. Closing it could cancel alarms or break the phone's controls."
-            else -> null
-        }
-        if (problem != null || length == null) {
-            Toast.makeText(this, problem, Toast.LENGTH_LONG).show()
-            return
-        }
-
-        fun begin(alarmAccepted: Boolean) {
-            Timer.save(this, length, action, app, alarmAccepted)
-            Timer.start(this, System.currentTimeMillis() + length * 60_000L)
-            showTimer()
-        }
-
-        val alarm = getSystemService(AlarmManager::class.java).nextAlarmClock
-        val warnings = buildList {
-            if (action.needsShell && !onWifi()) {
-                add("The phone is not on Wi-Fi. Without it, playback is paused but nothing is closed or powered off.")
-            }
-            if (action == Action.POWER_OFF && alarm != null) {
-                val time = DateFormat.format("EEE h:mm a", Date(alarm.triggerTime))
-                add("You have an alarm on $time. Most phones do not ring alarms while powered off.")
-            }
-        }
-        if (warnings.isEmpty()) {
-            begin(false)
-        } else {
-            AlertDialog.Builder(this)
-                .setTitle("Before you sleep")
-                .setMessage(warnings.joinToString("\n\n"))
-                .setPositiveButton("Start anyway") { _, _ -> begin(action == Action.POWER_OFF && alarm != null) }
-                .setNegativeButton("Go back", null)
-                .show()
-        }
+    private fun open(intent: Intent) {
+        runCatching { startActivity(intent) }.onFailure { toast("Open this from your phone's Settings.") }
     }
 }
