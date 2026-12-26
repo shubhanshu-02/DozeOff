@@ -46,7 +46,7 @@ import com.dozeoff.AppEntry
 import com.dozeoff.R
 
 /** What still has to be done before the chosen action can work. */
-enum class Need { NOTHING, NOTIFICATION_ACCESS, WIRELESS_SETUP, NEWER_ANDROID }
+enum class Need { NOTHING, NOTIFICATION_ACCESS, ACCESSIBILITY }
 
 data class HomeState(
     val minutes: Int,
@@ -63,7 +63,6 @@ class HomeEvents(
     val chooseAction: (Rect) -> Unit = {},
     val chooseApp: () -> Unit = {},
     val fix: () -> Unit = {},
-    val setup: () -> Unit = {},
     val appInfo: () -> Unit = {},
     val start: () -> Unit = {},
 )
@@ -108,10 +107,9 @@ fun HomeScreen(state: HomeState, events: HomeEvents) {
         PrimaryButton(
             when (state.need) {
                 Need.NOTIFICATION_ACCESS -> "Allow access"
-                Need.WIRELESS_SETUP -> "Set up"
+                Need.ACCESSIBILITY -> "Set up"
                 else -> "Start"
             },
-            enabled = state.need != Need.NEWER_ANDROID,
             onClick = if (state.need == Need.NOTHING) events.start else events.fix,
         )
     }
@@ -198,9 +196,15 @@ private fun Notice(state: HomeState, events: HomeEvents) {
     val message = when (state.need) {
         Need.NOTIFICATION_ACCESS ->
             "Pausing another app needs notification access. DozeOff never reads your notifications."
-        Need.WIRELESS_SETUP -> "This needs a one-time setup, then Wi-Fi."
-        Need.NEWER_ANDROID -> "This needs Android 11 or newer."
+        Need.ACCESSIBILITY -> "This needs one switch in your phone's settings."
         Need.NOTHING -> null
+    }
+    // What can still stop the action when the time comes.
+    val limit = when (state.action) {
+        Action.CLOSE_APP, Action.CLOSE_RECENTS ->
+            "If the phone is locked when time is up, DozeOff only pauses."
+        Action.POWER_OFF -> "Some phones ask you to unlock before turning off."
+        else -> null
     }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
         if (message != null) {
@@ -211,8 +215,8 @@ private fun Notice(state: HomeState, events: HomeEvents) {
                 Text("Switch greyed out? App info › ⋮ › Allow restricted settings", color = Grey, textAlign = TextAlign.Center)
             }
         }
-        if (state.need == Need.NOTHING && state.action.needsShell) {
-            TextButton(events.setup) { Text("Connection setup", color = Grey) }
+        if (state.need == Need.NOTHING && limit != null) {
+            Text(limit, style = MaterialTheme.typography.bodySmall, color = Grey, textAlign = TextAlign.Center)
         }
     }
 }

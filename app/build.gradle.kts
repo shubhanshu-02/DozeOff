@@ -11,15 +11,15 @@ android {
         applicationId = "com.dozeoff"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "0.4"
+        versionCode = 5
+        versionName = "0.5"
     }
     buildFeatures { compose = true }
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
-            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             // For trying builds on your own phone. A store upload needs its own signing key.
             signingConfig = signingConfigs.getByName("debug")
         }
@@ -34,10 +34,6 @@ android {
 kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 
 dependencies {
-    // ADB client for wireless debugging, with the TLS and certificate code it needs.
-    implementation("com.github.MuntashirAkon:libadb-android:3.1.1")
-    implementation("com.github.MuntashirAkon:sun-security-android:1.1")
-    implementation("org.conscrypt:conscrypt-android:2.5.3")
     val compose = platform("androidx.compose:compose-bom:2026.03.01")
     implementation(compose)
     implementation("androidx.compose.material3:material3")

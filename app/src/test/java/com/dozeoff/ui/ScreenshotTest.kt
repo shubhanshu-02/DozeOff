@@ -56,5 +56,5 @@ class ScreenshotTest {
     }
 
     @Test
-    fun setup() = shoot("setup") { SetupScreen(false, {}, {}, {}) }
+    fun consent() = shoot("consent") { ConsentScreen(true, {}, {}, {}) }
 }

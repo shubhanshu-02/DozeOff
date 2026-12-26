@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">DozeOff</string>
+    <string name="accessibility_description">When a sleep timer you started ends, DozeOff taps Power off, Force stop or Close all for you. It does not record or send anything.</string>
 </resources>

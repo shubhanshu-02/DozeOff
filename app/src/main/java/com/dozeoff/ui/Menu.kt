@@ -86,7 +86,7 @@ fun ActionMenu(anchor: Rect, selected: Action, onPick: (Action) -> Unit, onDismi
                     Column(Modifier.weight(1f)) {
                         Text(action.label, style = MaterialTheme.typography.titleMedium)
                         Text(
-                            action.description + if (action.needsShell) " · needs setup" else "",
+                            action.description + if (action.needsPresser) " · needs setup" else "",
                             style = MaterialTheme.typography.bodySmall,
                             color = Grey,
                         )

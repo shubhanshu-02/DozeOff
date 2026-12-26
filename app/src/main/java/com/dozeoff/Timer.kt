@@ -12,13 +12,13 @@ import android.provider.Settings
 enum class Action(
     val label: String,
     val description: String,
-    val needsShell: Boolean,
+    val needsPresser: Boolean,
     val needsApp: Boolean,
 ) {
     PAUSE_ALL("Pause everything", "Stops any music or video", false, false),
     PAUSE_APP("Pause one app", "Everything else keeps playing", false, true),
-    CLOSE_APP("Close one app", "Shuts it down completely", true, true),
-    CLOSE_RECENTS("Close recent apps", "Clock apps are left alone", true, false),
+    CLOSE_APP("Close one app", "Presses Force stop for you", true, true),
+    CLOSE_RECENTS("Close recent apps", "Presses Close all for you", true, false),
     POWER_OFF("Turn off phone", "Alarms may not ring", true, false),
 }
 

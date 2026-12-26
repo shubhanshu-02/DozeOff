@@ -58,13 +58,13 @@ class AppFlowTest {
     }
 
     @Test
-    fun actionNeedingPairingLeadsToSetupAndBack() {
+    fun turningOffThePhoneAsksForConsentFirst() {
         tap("Pause everything")
         tap("Turn off phone")
         tap("Set up")
-        shows("Set up once")
+        shows("Let DozeOff press the button for you")
 
-        app.onNodeWithContentDescription("Back").performClick()
+        tap("Not now")
         shows("Set up")
     }
 

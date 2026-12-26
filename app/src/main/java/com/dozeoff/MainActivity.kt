@@ -4,8 +4,6 @@ import android.Manifest
 import android.app.AlarmManager
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.ConnectivityManager
-import android.net.NetworkCapabilities
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -40,6 +38,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.dp
 import com.dozeoff.ui.ActionMenu
 import com.dozeoff.ui.AppSheet
+import com.dozeoff.ui.ConsentScreen
 import com.dozeoff.ui.DozeTheme
 import com.dozeoff.ui.HomeEvents
 import com.dozeoff.ui.HomeScreen
@@ -48,7 +47,6 @@ import com.dozeoff.ui.Need
 import com.dozeoff.ui.Backdrop
 import com.dozeoff.ui.RunningScreen
 import com.dozeoff.ui.RunningState
-import com.dozeoff.ui.SetupScreen
 import com.dozeoff.ui.TimeDialog
 import kotlinx.coroutines.delay
 import java.util.Date
@@ -82,7 +80,7 @@ class MainActivity : ComponentActivity() {
         var menuAnchor by remember { mutableStateOf(Rect.Zero) }
         // The page frosts over behind the menu (Android 12 and newer).
         val frost by animateDpAsState(if (popup == Popup.ACTIONS) 18.dp else 0.dp, label = "frost")
-        var settingUp by remember { mutableStateOf(false) }
+        var consenting by remember { mutableStateOf(false) }
         var warning by remember { mutableStateOf<String?>(null) }
         var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
         LaunchedEffect(Unit) {
@@ -119,20 +117,22 @@ class MainActivity : ComponentActivity() {
                     onCancel = { Timer.cancel(this); version++ },
                 )
             }
-            settingUp -> {
-                BackHandler { settingUp = false }
-                SetupScreen(
-                    done = Shell.isPaired(this),
-                    onBack = { settingUp = false },
-                    onAboutPhone = { open(Intent(Settings.ACTION_DEVICE_INFO_SETTINGS)) },
-                    onDeveloperOptions = ::startPairing,
+            consenting -> {
+                BackHandler { consenting = false }
+                ConsentScreen(
+                    restrictedHint = !fromPlayStore(),
+                    onAgree = {
+                        consenting = false
+                        open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                    },
+                    onDecline = { consenting = false },
+                    onAppInfo = ::openAppInfo,
                 )
             }
             else -> {
                 val need = when {
                     action == Action.PAUSE_APP && !MediaListener.isEnabled(this) -> Need.NOTIFICATION_ACCESS
-                    action.needsShell && !Shell.isSupported() -> Need.NEWER_ANDROID
-                    action.needsShell && !Shell.isPaired(this) -> Need.WIRELESS_SETUP
+                    action.needsPresser && !ButtonPresser.isEnabled(this) -> Need.ACCESSIBILITY
                     else -> Need.NOTHING
                 }
                 Box(Modifier.blur(frost)) { HomeScreen(
@@ -143,13 +143,10 @@ class MainActivity : ComponentActivity() {
                         chooseAction = { menuAnchor = it; popup = Popup.ACTIONS },
                         chooseApp = { popup = Popup.APPS },
                         fix = {
-                            if (need == Need.WIRELESS_SETUP) settingUp = true
+                            if (need == Need.ACCESSIBILITY) consenting = true
                             else open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                         },
-                        setup = { settingUp = true },
-                        appInfo = {
-                            open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
-                        },
+                        appInfo = ::openAppInfo,
                         start = {
                             when {
                                 action.needsApp && app == null -> popup = Popup.APPS
@@ -191,19 +188,10 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun warnings(action: Action): String? {
-        val connectivity = getSystemService(ConnectivityManager::class.java)
-        val onWifi = connectivity.getNetworkCapabilities(connectivity.activeNetwork)
-            ?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
         val alarm = getSystemService(AlarmManager::class.java).nextAlarmClock
-        return buildList {
-            if (action.needsShell && !onWifi) {
-                add("You're not on Wi-Fi. Playback will pause, but nothing will be closed or turned off.")
-            }
-            if (action == Action.POWER_OFF && alarm != null) {
-                val time = DateFormat.format("EEE h:mm a", Date(alarm.triggerTime))
-                add("You have an alarm on $time. Most phones don't ring alarms while off.")
-            }
-        }.joinToString("\n\n").ifEmpty { null }
+        if (action != Action.POWER_OFF || alarm == null) return null
+        val time = DateFormat.format("EEE h:mm a", Date(alarm.triggerTime))
+        return "You have an alarm on $time. Most phones don't ring alarms while off."
     }
 
     private fun start() {
@@ -218,15 +206,8 @@ class MainActivity : ComponentActivity() {
         version++
     }
 
-    private fun startPairing() {
-        if (!Timer.manager(this).areNotificationsEnabled()) {
-            askForNotifications()
-            toast("Allow notifications, then tap again. The pairing code is typed into one.")
-            return
-        }
-        PairingReceiver.ask(this, "Type the 6-digit pairing code here.")
-        open(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
-    }
+    private fun openAppInfo() =
+        open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
 
     private fun askForNotifications() {
         if (Build.VERSION.SDK_INT >= 33 &&

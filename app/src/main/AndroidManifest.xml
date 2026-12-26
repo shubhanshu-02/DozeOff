@@ -7,17 +7,8 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <!-- To reach the phone's own wireless debugging service. Nothing is sent off the phone. -->
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <!-- Granted during setup, so the app can switch wireless debugging on when needed. -->
-    <uses-permission
-        android:name="android.permission.WRITE_SECURE_SETTINGS"
-        tools:ignore="ProtectedPermissions" />
-    <!-- Added implicitly by an old library manifest; the app does not use them. -->
-    <uses-permission android:name="android.permission.READ_PHONE_STATE" tools:node="remove" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />
+    <!-- To light the screen before pressing buttons. -->
+    <uses-permission android:name="android.permission.TURN_SCREEN_ON" />
 
     <queries>
         <intent>
@@ -29,6 +20,8 @@
             <category android:name="android.intent.category.HOME" />
         </intent>
         <intent><action android:name="android.intent.action.SET_ALARM" /></intent>
+        <!-- To read the wording of its Force stop button in the phone's language. -->
+        <package android:name="com.android.settings" />
         <!-- Lists music and video apps first in the app picker. -->
         <intent><action android:name="android.media.browse.MediaBrowserService" /></intent>
     </queries>
@@ -47,7 +40,6 @@
         </activity>
 
         <receiver android:name=".TimerReceiver" android:exported="false" />
-        <receiver android:name=".PairingReceiver" android:exported="false" />
 
         <service
             android:name=".ActionService"
@@ -63,6 +55,20 @@
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
+        </service>
+
+        <!-- Presses Power off, Force stop and Close all when a timer the user set ends. -->
+        <service
+            android:name=".ButtonPresser"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/button_presser" />
         </service>
 
     </application>

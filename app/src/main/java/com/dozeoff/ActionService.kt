@@ -1,6 +1,7 @@
 package com.dozeoff
 
 import android.app.AlarmManager
+import android.app.KeyguardManager
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -53,33 +54,37 @@ class ActionService : Service() {
         // Stop the sound first, so it goes quiet even if a later step fails.
         if (action == Action.PAUSE_APP) return pauseApp(checkNotNull(app) { "no app chosen" })
         pauseEverything()
+        if (!action.needsPresser) return pauseReport()
 
+        val presser = checkNotNull(ButtonPresser.running) { "DozeOff is turned off in Accessibility settings" }
         return when (action) {
-            Action.PAUSE_ALL -> pauseReport()
-            Action.PAUSE_APP -> error("handled above")
-            Action.CLOSE_APP -> Shell.connect(this).use {
+            Action.CLOSE_APP -> {
                 val target = checkNotNull(app) { "no app chosen" }
                 check(target !in Apps.protectedPackages(this)) { "$target is protected" }
-                it.run("am", "force-stop", target)
-                "Closed the app."
+                whileUnlocked(presser) { presser.forceStop(target) }
             }
-            Action.CLOSE_RECENTS -> Shell.connect(this).use { shell ->
-                val dump = shell.run("dumpsys", "activity", "recents")
-                val targets = Recents.packagesToClose(dump, Apps.protectedPackages(this))
-                targets.forEach { shell.run("am", "force-stop", it) }
-                "Closed ${targets.size} recent app(s)."
-            }
-            Action.POWER_OFF -> powerOff()
+            Action.CLOSE_RECENTS -> whileUnlocked(presser) { presser.closeRecents() }
+            Action.POWER_OFF -> powerOff(presser)
+            Action.PAUSE_ALL, Action.PAUSE_APP -> error("handled above")
         }
     }
 
-    private fun powerOff(): String {
+    /** Settings and recent apps cannot be opened over a lock screen, so say so instead. */
+    private fun whileUnlocked(presser: ButtonPresser, close: () -> String): String {
+        if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+            return "Playback paused. Android does not allow closing apps while the phone is locked."
+        }
+        val result = close()
+        presser.sleep()
+        return result
+    }
+
+    private fun powerOff(presser: ButtonPresser): String {
         val alarmSet = getSystemService(AlarmManager::class.java).nextAlarmClock != null
         if (alarmSet && !Timer.alarmAccepted(this)) {
             return "Playback paused. Not powering off, because an alarm was set after the timer started."
         }
-        Shell.connect(this).use { it.powerOff() }
-        return "Powering off."
+        return presser.powerOff()
     }
 
     private fun pauseApp(app: String): String {
@@ -108,7 +113,7 @@ class ActionService : Service() {
 
     private fun pauseReport() =
         if (getSystemService(AudioManager::class.java).isMusicActive) {
-            "Something is still playing. Try \"Force-close one app\" for it."
+            "Something is still playing. Try \"Close one app\" for it."
         } else {
             "Playback stopped."
         }
