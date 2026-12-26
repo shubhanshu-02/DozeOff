@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DozeOff</string>
+    <string name="after">After (minutes)</string>
+    <string name="minutes">Minutes</string>
+    <string name="then">Then</string>
+    <string name="start">Start sleep timer</string>
+    <string name="extend">+10 min</string>
+    <string name="cancel">Cancel</string>
+    <string name="pairing_steps">1. If there are no developer options: Settings, About phone, tap Build number 7 times.\n\n2. In developer options, turn on Wireless debugging. Tick \"Always allow on this network\".\n\n3. Open Wireless debugging and tap \"Pair device with pairing code\".\n\n4. Without closing that box, pull down your notifications and type the code into the DozeOff notification.</string>
+</resources>
