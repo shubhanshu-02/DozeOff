@@ -105,6 +105,8 @@ class MainActivity : Activity() {
         apps.visibility = if (action.needsApp) View.VISIBLE else View.GONE
 
         val (message, button) = when {
+            action == Action.PAUSE_APP && !MediaListener.isEnabled(this) ->
+                "Allow notification access so DozeOff can pause that app." to "Open settings"
             action.needsShell && !Shell.isSupported() ->
                 "This needs Android 11 or newer." to null
             action.needsShell && !Shell.isPaired(this) ->
@@ -117,7 +119,10 @@ class MainActivity : Activity() {
         setup.visibility = if (message == null) View.GONE else View.VISIBLE
         fix.text = button
         fix.visibility = if (button == null) View.GONE else View.VISIBLE
-        fix.setOnClickListener { explainPairing() }
+        fix.setOnClickListener {
+            if (action.needsShell) explainPairing()
+            else startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
     }
 
     private fun explainPairing() {
@@ -158,6 +163,7 @@ class MainActivity : Activity() {
         val problem = when {
             length == null || length !in 1..720 -> "Enter 1 to 720 minutes."
             action.needsApp && app == null -> "Choose an app."
+            action == Action.PAUSE_APP && !MediaListener.isEnabled(this) -> "Allow notification access first."
             action.needsShell && !Shell.isPaired(this) -> "Finish the one-time setup first."
             action == Action.CLOSE_APP && app in Apps.protectedPackages(this) ->
                 "That app is protected. Closing it could cancel alarms or break the phone's controls."

@@ -11,6 +11,7 @@ import android.provider.Settings
 
 enum class Action(val label: String, val needsShell: Boolean, val needsApp: Boolean) {
     PAUSE_ALL("Pause all audio and video", false, false),
+    PAUSE_APP("Pause one app", false, true),
     CLOSE_APP("Force-close one app", true, true),
     CLOSE_RECENTS("Close all recent apps", true, false),
     POWER_OFF("Power off the phone", true, false),
