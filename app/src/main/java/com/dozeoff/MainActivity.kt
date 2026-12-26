@@ -13,7 +13,6 @@ import android.text.format.DateUtils
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.core.animateDpAsState
@@ -38,7 +37,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.dp
 import com.dozeoff.ui.ActionMenu
 import com.dozeoff.ui.AppSheet
-import com.dozeoff.ui.ConsentScreen
+import com.dozeoff.ui.AccessSheet
 import com.dozeoff.ui.DozeTheme
 import com.dozeoff.ui.HomeEvents
 import com.dozeoff.ui.HomeScreen
@@ -51,7 +50,7 @@ import com.dozeoff.ui.TimeDialog
 import kotlinx.coroutines.delay
 import java.util.Date
 
-private enum class Popup { NONE, ACTIONS, APPS, TIME }
+private enum class Popup { NONE, ACTIONS, APPS, TIME, ACCESS }
 
 class MainActivity : ComponentActivity() {
     /** Bumped whenever saved state or permissions may have changed. */
@@ -80,7 +79,6 @@ class MainActivity : ComponentActivity() {
         var menuAnchor by remember { mutableStateOf(Rect.Zero) }
         // The page frosts over behind the menu (Android 12 and newer).
         val frost by animateDpAsState(if (popup == Popup.ACTIONS) 18.dp else 0.dp, label = "frost")
-        var consenting by remember { mutableStateOf(false) }
         var warning by remember { mutableStateOf<String?>(null) }
         var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
         LaunchedEffect(Unit) {
@@ -117,39 +115,18 @@ class MainActivity : ComponentActivity() {
                     onCancel = { Timer.cancel(this); version++ },
                 )
             }
-            consenting -> {
-                BackHandler { consenting = false }
-                ConsentScreen(
-                    restrictedHint = !fromPlayStore(),
-                    onAgree = {
-                        consenting = false
-                        open(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-                    },
-                    onDecline = { consenting = false },
-                    onAppInfo = ::openAppInfo,
-                )
-            }
             else -> {
-                val need = when {
-                    action == Action.PAUSE_APP && !MediaListener.isEnabled(this) -> Need.NOTIFICATION_ACCESS
-                    action.needsPresser && !ButtonPresser.isEnabled(this) -> Need.ACCESSIBILITY
-                    else -> Need.NOTHING
-                }
                 Box(Modifier.blur(frost)) { HomeScreen(
-                    HomeState(minutes, clock(now + minutes * 60_000L), action, app, need, !fromPlayStore()),
+                    HomeState(minutes, clock(now + minutes * 60_000L), action, app),
                     HomeEvents(
                         minutes = { choose(minutes = it) },
                         customTime = { popup = Popup.TIME },
                         chooseAction = { menuAnchor = it; popup = Popup.ACTIONS },
                         chooseApp = { popup = Popup.APPS },
-                        fix = {
-                            if (need == Need.ACCESSIBILITY) consenting = true
-                            else open(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                        },
-                        appInfo = ::openAppInfo,
                         start = {
                             when {
                                 action.needsApp && app == null -> popup = Popup.APPS
+                                missingAccess(action) != null -> popup = Popup.ACCESS
                                 action == Action.CLOSE_APP && app?.packageName in Apps.protectedPackages(this@MainActivity) ->
                                     toast("DozeOff won't close that app, so your alarms and phone keep working.")
                                 else -> warning = warnings(action).also { if (it == null) start() }
@@ -168,6 +145,28 @@ class MainActivity : ComponentActivity() {
                 onPick = { choose(action = it); popup = Popup.NONE },
                 onDismiss = { popup = Popup.NONE },
             )
+            Popup.ACCESS -> missingAccess(action)?.let { need ->
+                ModalBottomSheet(
+                    onDismissRequest = { popup = Popup.NONE },
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                ) {
+                    AccessSheet(
+                        need,
+                        restrictedHint = !fromPlayStore(),
+                        onAllow = {
+                            popup = Popup.NONE
+                            open(
+                                Intent(
+                                    if (need == Need.ACCESSIBILITY) Settings.ACTION_ACCESSIBILITY_SETTINGS
+                                    else Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
+                                )
+                            )
+                        },
+                        onDecline = { popup = Popup.NONE },
+                        onAppInfo = ::openAppInfo,
+                    )
+                }
+            }
             Popup.APPS -> ModalBottomSheet(
                 onDismissRequest = { popup = Popup.NONE },
                 sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -185,6 +184,12 @@ class MainActivity : ComponentActivity() {
                 dismissButton = { TextButton({ warning = null }) { Text("Go back") } },
             )
         }
+    }
+
+    private fun missingAccess(action: Action) = when {
+        action == Action.PAUSE_APP && !MediaListener.isEnabled(this) -> Need.NOTIFICATION_ACCESS
+        action.needsPresser && !ButtonPresser.isEnabled(this) -> Need.ACCESSIBILITY
+        else -> null
     }
 
     private fun warnings(action: Action): String? {

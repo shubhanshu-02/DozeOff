@@ -23,7 +23,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,16 +44,11 @@ import com.dozeoff.Action
 import com.dozeoff.AppEntry
 import com.dozeoff.R
 
-/** What still has to be done before the chosen action can work. */
-enum class Need { NOTHING, NOTIFICATION_ACCESS, ACCESSIBILITY }
-
 data class HomeState(
     val minutes: Int,
     val endsAt: String,
     val action: Action,
     val app: AppEntry?,
-    val need: Need,
-    val showRestrictedHint: Boolean = false,
 )
 
 class HomeEvents(
@@ -62,8 +56,6 @@ class HomeEvents(
     val customTime: () -> Unit = {},
     val chooseAction: (Rect) -> Unit = {},
     val chooseApp: () -> Unit = {},
-    val fix: () -> Unit = {},
-    val appInfo: () -> Unit = {},
     val start: () -> Unit = {},
 )
 
@@ -103,15 +95,7 @@ fun HomeScreen(state: HomeState, events: HomeEvents) {
             }
         }
 
-        Notice(state, events)
-        PrimaryButton(
-            when (state.need) {
-                Need.NOTIFICATION_ACCESS -> "Allow access"
-                Need.ACCESSIBILITY -> "Set up"
-                else -> "Start"
-            },
-            onClick = if (state.need == Need.NOTHING) events.start else events.fix,
-        )
+        PrimaryButton("Start", onClick = events.start)
     }
 }
 
@@ -187,36 +171,5 @@ private fun Setting(
             AppIcon(app.packageName, 24.dp)
         }
         Icon(painterResource(R.drawable.ic_chevron), null, Modifier.size(20.dp), tint = Grey)
-    }
-}
-
-/** A short line above the button when something needs attention. */
-@Composable
-private fun Notice(state: HomeState, events: HomeEvents) {
-    val message = when (state.need) {
-        Need.NOTIFICATION_ACCESS ->
-            "Pausing another app needs notification access. DozeOff never reads your notifications."
-        Need.ACCESSIBILITY -> "This needs one switch in your phone's settings."
-        Need.NOTHING -> null
-    }
-    // What can still stop the action when the time comes.
-    val limit = when (state.action) {
-        Action.CLOSE_APP, Action.CLOSE_RECENTS ->
-            "If the phone is locked when time is up, DozeOff only pauses."
-        Action.POWER_OFF -> "Some phones ask you to unlock before turning off."
-        else -> null
-    }
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-        if (message != null) {
-            Text(message, style = MaterialTheme.typography.bodySmall, color = Amber, textAlign = TextAlign.Center)
-        }
-        if (state.need == Need.NOTIFICATION_ACCESS && state.showRestrictedHint) {
-            TextButton(events.appInfo) {
-                Text("Switch greyed out? App info › ⋮ › Allow restricted settings", color = Grey, textAlign = TextAlign.Center)
-            }
-        }
-        if (state.need == Need.NOTHING && limit != null) {
-            Text(limit, style = MaterialTheme.typography.bodySmall, color = Grey, textAlign = TextAlign.Center)
-        }
     }
 }

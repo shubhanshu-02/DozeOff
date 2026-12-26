@@ -1,5 +1,12 @@
 package com.dozeoff.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -33,20 +40,17 @@ class ScreenshotTest {
 
     @Test
     fun home() = shoot("home") {
-        HomeScreen(HomeState(30, "1:31 AM", Action.PAUSE_ALL, null, Need.NOTHING), HomeEvents())
+        HomeScreen(HomeState(30, "1:31 AM", Action.PAUSE_ALL, null), HomeEvents())
     }
 
     @Test
     fun homeWithApp() = shoot("home-app") {
-        HomeScreen(
-            HomeState(20, "1:21 AM", Action.PAUSE_APP, null, Need.NOTIFICATION_ACCESS, true),
-            HomeEvents(),
-        )
+        HomeScreen(HomeState(20, "1:21 AM", Action.PAUSE_APP, null), HomeEvents())
     }
 
     @Test
     fun menu() = shoot("menu") {
-        HomeScreen(HomeState(30, "1:31 AM", Action.PAUSE_ALL, null, Need.NOTHING), HomeEvents())
+        HomeScreen(HomeState(30, "1:31 AM", Action.PAUSE_ALL, null), HomeEvents())
         ActionMenu(Rect(84f, 1650f, 996f, 1820f), Action.PAUSE_ALL, {}, {})
     }
 
@@ -56,5 +60,9 @@ class ScreenshotTest {
     }
 
     @Test
-    fun consent() = shoot("consent") { ConsentScreen(true, {}, {}, {}) }
+    fun access() = shoot("access") {
+        Surface(Modifier.fillMaxSize().padding(top = 440.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Box(Modifier.padding(top = 32.dp)) { AccessSheet(Need.ACCESSIBILITY, false, {}, {}, {}) }
+        }
+    }
 }

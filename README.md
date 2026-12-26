@@ -12,8 +12,8 @@ signed with the debug key; use your own key for a store upload.
 - **Pause all:** nothing needed. Notification access makes it more reliable.
 - **Pause one app:** notification access. For a sideloaded APK on Android 13+, first use
   App info > menu > Allow restricted settings.
-- **Close one app, close recent apps, turn off phone:** choose one, tap "Set up", agree,
-  and switch DozeOff on under Accessibility. No developer options, pairing or Wi-Fi.
+- **Close one app, close recent apps, turn off phone:** Accessibility access, asked for
+  on the first Start.
 
 ## Limits
 - Android does not let an app open settings or recent apps over a lock screen. If the phone
@@ -28,7 +28,7 @@ back on, or use `adb install` from a computer.
 
 ## Publishing on Google Play
 The Accessibility service needs a declaration in Play Console, a demo video, a mention in
-the store listing and the in-app consent screen (already built). See the
+the store listing and the in-app consent sheet (already built). See the
 [policy](https://support.google.com/googleplay/android-developer/answer/10964491).
 
 ## Third-party code

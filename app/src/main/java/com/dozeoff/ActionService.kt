@@ -72,7 +72,7 @@ class ActionService : Service() {
     /** Settings and recent apps cannot be opened over a lock screen, so say so instead. */
     private fun whileUnlocked(presser: ButtonPresser, close: () -> String): String {
         if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
-            return "Playback paused. Android does not allow closing apps while the phone is locked."
+            return "Paused. Apps can't be closed while your phone is locked."
         }
         val result = close()
         presser.sleep()

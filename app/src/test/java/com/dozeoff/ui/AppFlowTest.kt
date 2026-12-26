@@ -58,22 +58,23 @@ class AppFlowTest {
     }
 
     @Test
-    fun turningOffThePhoneAsksForConsentFirst() {
+    fun startingWithoutAccessAsksForIt() {
         tap("Pause everything")
         tap("Turn off phone")
-        tap("Set up")
-        shows("Let DozeOff press the button for you")
+        tap("Start")
+        shows("Allow Accessibility")
+        assertNull(Timer.endsAt(app.activity))
 
         tap("Not now")
-        shows("Set up")
+        shows("Start")
     }
 
     @Test
     fun pauseOneAppAsksForAccessAndAnApp() {
         tap("Pause everything")
         tap("Pause one app")
-        shows("Allow access")
-        tap("Choose")
+        // With no app picked yet, Start opens the picker.
+        tap("Start")
         app.onNodeWithContentDescription("Search apps").performClick()
         app.onNodeWithContentDescription("Close search").assertExists()
     }
