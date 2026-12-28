@@ -3,6 +3,7 @@ package com.dozeoff
 import android.content.ComponentName
 import android.content.Context
 import android.media.session.MediaSessionManager
+import android.media.session.PlaybackState
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 
@@ -19,11 +20,17 @@ class MediaListener : NotificationListenerService() {
 
         /** Pauses matching media sessions and returns how many were found. */
         fun pause(context: Context, packageName: String?): Int {
-            val sessions = context.getSystemService(MediaSessionManager::class.java)
-                .getActiveSessions(ComponentName(context, MediaListener::class.java))
-                .filter { packageName == null || it.packageName == packageName }
+            val sessions = sessions(context, packageName)
             sessions.forEach { it.transportControls.pause() }
             return sessions.size
         }
+
+        fun isPlaying(context: Context, packageName: String) =
+            sessions(context, packageName).any { it.playbackState?.state == PlaybackState.STATE_PLAYING }
+
+        private fun sessions(context: Context, packageName: String?) =
+            context.getSystemService(MediaSessionManager::class.java)
+                .getActiveSessions(ComponentName(context, MediaListener::class.java))
+                .filter { packageName == null || it.packageName == packageName }
     }
 }

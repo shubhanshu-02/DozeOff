@@ -11,6 +11,7 @@ import android.media.AudioManager
 import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
+import android.util.Log
 import android.view.KeyEvent
 import kotlin.concurrent.thread
 
@@ -36,6 +37,7 @@ class ActionService : Service() {
             } catch (e: Exception) {
                 "Could not finish: ${e.message}"
             }
+            Log.i("DozeOff", "result: $result")
             Timer.manager(this).notify(
                 Timer.NOTIFICATION_RESULT,
                 Timer.notification(this, "Sleep timer finished", result).build(),
@@ -61,22 +63,20 @@ class ActionService : Service() {
             Action.CLOSE_APP -> {
                 val target = checkNotNull(app) { "no app chosen" }
                 check(target !in Apps.protectedPackages(this)) { "$target is protected" }
-                whileUnlocked(presser) { presser.forceStop(target) }
+                whileUnlocked { presser.forceStop(target) }
             }
-            Action.CLOSE_RECENTS -> whileUnlocked(presser) { presser.closeRecents() }
+            Action.CLOSE_RECENTS -> whileUnlocked { presser.closeRecents() }
             Action.POWER_OFF -> powerOff(presser)
             Action.PAUSE_ALL, Action.PAUSE_APP -> error("handled above")
         }
     }
 
     /** Settings and recent apps cannot be opened over a lock screen, so say so instead. */
-    private fun whileUnlocked(presser: ButtonPresser, close: () -> String): String {
+    private fun whileUnlocked(close: () -> String): String {
         if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
             return "Paused. Apps can't be closed while your phone is locked."
         }
-        val result = close()
-        presser.sleep()
-        return result
+        return close()
     }
 
     private fun powerOff(presser: ButtonPresser): String {
@@ -89,8 +89,12 @@ class ActionService : Service() {
 
     private fun pauseApp(app: String): String {
         check(MediaListener.isEnabled(this)) { "notification access is off" }
-        return if (MediaListener.pause(this, app) > 0) "Paused the app."
-        else "That app had nothing playing."
+        if (MediaListener.pause(this, app) == 0) return "That app had nothing playing."
+        repeat(10) {
+            Thread.sleep(500)
+            if (!MediaListener.isPlaying(this, app)) return "Paused the app."
+        }
+        return "That app kept playing. Try \"Close one app\" for it."
     }
 
     private fun pauseEverything() {

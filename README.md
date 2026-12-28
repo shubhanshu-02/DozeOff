@@ -34,6 +34,7 @@ the store listing and the in-app consent sheet (already built). See the
 ## Third-party code
 The [Manrope](https://github.com/googlefonts/manrope) font, under the SIL Open Font License (`licenses/`).
 
-## Not yet verified on a device
-Everything except the build and the tests. The button pressing in particular needs trying on
-each make of phone.
+## Tested on
+An Android 11 emulator with the stock launcher: pause one app, close one app, close recent
+apps and turn off phone. Other makes, Samsung included, word and arrange these menus
+differently and still need trying. `adb logcat -s DozeOff` shows each button it pressed.
