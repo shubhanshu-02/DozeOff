@@ -2,11 +2,14 @@ package com.dozeoff
 
 import android.Manifest
 import android.app.AlarmManager
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
 import android.text.format.DateFormat
 import android.text.format.DateUtils
@@ -88,6 +91,26 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+        fun tryStart() {
+            val action = Timer.action(this)
+            val target = Timer.targetApp(this)
+            when {
+                action.needsApp && apps.none { it.packageName == target } -> popup = Popup.APPS
+                missingAccess(action) != null -> popup = Popup.ACCESS
+                action == Action.CLOSE_APP && target in Apps.protectedPackages(this) ->
+                    toast("DozeOff won't close that app, so your alarms and phone keep working.")
+                else -> warning = warnings(action).also { if (it == null) start() }
+            }
+        }
+
+        // Every return to the app bumps [version].
+        LaunchedEffect(version) {
+            if (waitingForAccess()) {
+                pendingUntil = 0
+                if (missingAccess(Timer.action(this@MainActivity)) == null) tryStart()
+            }
+        }
+
         // Reading [version] makes this screen re-read saved state after a change.
         version
         val minutes = Timer.minutes(this)
@@ -123,15 +146,7 @@ class MainActivity : ComponentActivity() {
                         customTime = { popup = Popup.TIME },
                         chooseAction = { menuAnchor = it; popup = Popup.ACTIONS },
                         chooseApp = { popup = Popup.APPS },
-                        start = {
-                            when {
-                                action.needsApp && app == null -> popup = Popup.APPS
-                                missingAccess(action) != null -> popup = Popup.ACCESS
-                                action == Action.CLOSE_APP && app?.packageName in Apps.protectedPackages(this@MainActivity) ->
-                                    toast("DozeOff won't close that app, so your alarms and phone keep working.")
-                                else -> warning = warnings(action).also { if (it == null) start() }
-                            }
-                        },
+                        start = ::tryStart,
                     ),
                 ) }
             }
@@ -155,12 +170,7 @@ class MainActivity : ComponentActivity() {
                         restrictedHint = !fromPlayStore(),
                         onAllow = {
                             popup = Popup.NONE
-                            open(
-                                Intent(
-                                    if (need == Need.ACCESSIBILITY) Settings.ACTION_ACCESSIBILITY_SETTINGS
-                                    else Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
-                                )
-                            )
+                            openSwitch(need)
                         },
                         onDecline = { popup = Popup.NONE },
                         onAppInfo = ::openAppInfo,
@@ -211,6 +221,31 @@ class MainActivity : ComponentActivity() {
         version++
     }
 
+    /** Opens the settings screen as close to DozeOff's own switch as the phone allows. */
+    private fun openSwitch(need: Need) {
+        pendingUntil = SystemClock.elapsedRealtime() + PATIENCE
+        val accessibility = need == Need.ACCESSIBILITY
+        val service = ComponentName(
+            this, if (accessibility) ButtonPresser::class.java else MediaListener::class.java
+        ).flattenToString()
+
+        if (!accessibility && Build.VERSION.SDK_INT >= 30) {
+            val own = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, service)
+            if (runCatching { startActivity(own) }.isSuccess) return
+        }
+        // These extras scroll to and highlight DozeOff's row on phones that support it.
+        val row = ":settings:fragment_args_key"
+        open(
+            Intent(
+                if (accessibility) Settings.ACTION_ACCESSIBILITY_SETTINGS
+                else Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS
+            )
+                .putExtra(row, service)
+                .putExtra(":settings:show_fragment_args", Bundle().apply { putString(row, service) })
+        )
+    }
+
     private fun openAppInfo() =
         open(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
 
@@ -232,5 +267,26 @@ class MainActivity : ComponentActivity() {
 
     private fun open(intent: Intent) {
         runCatching { startActivity(intent) }.onFailure { toast("Open this from your phone's Settings.") }
+    }
+
+    companion object {
+        private const val PATIENCE = 300_000L
+
+        /** Set while the user is in Settings granting access for a Start they tapped. */
+        @Volatile
+        private var pendingUntil = 0L
+
+        private fun waitingForAccess() = SystemClock.elapsedRealtime() < pendingUntil
+
+        /** Called the moment access is switched on, to bring the user straight back. */
+        fun comeBack(context: Context) {
+            if (!waitingForAccess()) return
+            context.startActivity(
+                Intent(context, MainActivity::class.java).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+            )
+        }
     }
 }

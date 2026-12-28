@@ -39,6 +39,7 @@ class ButtonPresser : AccessibilityService() {
 
     override fun onServiceConnected() {
         running = this
+        MainActivity.comeBack(this)
     }
 
     override fun onUnbind(intent: Intent?): Boolean {

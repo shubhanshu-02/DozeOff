@@ -66,7 +66,7 @@ class ActionService : Service() {
                 if (needsPin()) stopApp(target) else presser.forceStop(target)
             }
             Action.CLOSE_RECENTS -> 
-                if (needsPin()) "Playback paused. Recent apps can't be cleared while your phone needs its PIN."
+                if (needsPin()) soundReport()
                 else presser.closeRecents()
             Action.POWER_OFF -> powerOff(presser)
             Action.PAUSE_ALL, Action.PAUSE_APP -> error("handled above")
@@ -80,12 +80,12 @@ class ActionService : Service() {
     private fun stopApp(app: String): String {
         if (MediaListener.isEnabled(this)) MediaListener.stop(this, app)
         Thread.sleep(1_500)
-        return if (getSystemService(AudioManager::class.java).isMusicActive) {
-            "Something is still playing, and apps can't be closed while your phone needs its PIN."
-        } else {
-            "Playback stopped."
-        }
+        return soundReport()
     }
+
+    private fun soundReport() =
+        if (getSystemService(AudioManager::class.java).isMusicActive) "Something is still playing."
+        else "Playback stopped."
 
     private fun powerOff(presser: ButtonPresser): String {
         val alarmSet = getSystemService(AlarmManager::class.java).nextAlarmClock != null

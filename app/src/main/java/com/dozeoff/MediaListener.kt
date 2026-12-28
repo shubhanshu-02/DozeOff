@@ -9,6 +9,8 @@ import android.service.notification.NotificationListenerService
 
 /** Notification access is what Android requires before an app may control other apps' media. */
 class MediaListener : NotificationListenerService() {
+    override fun onListenerConnected() = MainActivity.comeBack(this)
+
     companion object {
         fun isEnabled(context: Context): Boolean {
             val mine = ComponentName(context, MediaListener::class.java)

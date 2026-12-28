@@ -16,8 +16,8 @@ signed with the debug key; use your own key for a store upload.
   on the first Start.
 
 ## Limits
-- Android does not let an app open settings or recent apps over a lock screen. If the phone
-  is locked when the timer ends, the two "close" actions only pause.
+- Behind a PIN, pattern or fingerprint lock, Android lets no app open settings or recent apps.
+  The two "close" actions then stop the sound and leave the apps open.
 - The buttons are found by their wording on screen, which differs between phone makers.
 - Some phones ask for the PIN before turning off.
 
@@ -35,7 +35,9 @@ the store listing and the in-app consent sheet (already built). See the
 The [Manrope](https://github.com/googlefonts/manrope) font, under the SIL Open Font License (`licenses/`).
 
 ## Tested on
-An Android 11 emulator with the stock launcher, with the screen on and off:
+An Android 11 emulator with the stock launcher. All five actions work with the screen off,
+and allowing access from a fresh install returns to the app with the timer running. Behind a
+lock screen:
 
 | Screen off with | Close one app | Close recent apps | Turn off phone |
 |---|---|---|---|

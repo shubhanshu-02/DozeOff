@@ -6,6 +6,10 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import android.content.ComponentName
+import android.provider.Settings
+import androidx.lifecycle.Lifecycle
+import com.dozeoff.ButtonPresser
 import com.dozeoff.MainActivity
 import com.dozeoff.Timer
 import org.junit.Assert.assertNotNull
@@ -66,6 +70,41 @@ class AppFlowTest {
         assertNull(Timer.endsAt(app.activity))
 
         tap("Not now")
+        shows("Start")
+    }
+
+    private fun allowAccess() {
+        val me = ComponentName(app.activity, ButtonPresser::class.java).flattenToString()
+        Settings.Secure.putString(app.activity.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, me)
+    }
+
+    /** Leaves for the settings screen and comes back, granting access there or not. */
+    private fun visitSettings(grant: Boolean) {
+        app.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        if (grant) allowAccess()
+        app.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        app.waitForIdle()
+    }
+
+    @Test
+    fun allowingAccessCarriesOnWithTheStart() {
+        tap("Pause everything")
+        tap("Close recent apps")
+        tap("Start")
+        tap("Agree and continue")
+        visitSettings(grant = true)
+        assertNotNull(Timer.endsAt(app.activity))
+        shows("+10 minutes")
+    }
+
+    @Test
+    fun comingBackWithoutAccessStartsNothing() {
+        tap("Pause everything")
+        tap("Turn off phone")
+        tap("Start")
+        tap("Agree and continue")
+        visitSettings(grant = false)
+        assertNull(Timer.endsAt(app.activity))
         shows("Start")
     }
 
