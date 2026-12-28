@@ -25,6 +25,10 @@ class MediaListener : NotificationListenerService() {
             return sessions.size
         }
 
+        /** Most players also shut down their background service when told to stop. */
+        fun stop(context: Context, packageName: String) =
+            sessions(context, packageName).forEach { it.transportControls.stop() }
+
         fun isPlaying(context: Context, packageName: String) =
             sessions(context, packageName).any { it.playbackState?.state == PlaybackState.STATE_PLAYING }
 

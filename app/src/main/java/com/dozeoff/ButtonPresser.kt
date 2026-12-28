@@ -2,6 +2,7 @@ package com.dozeoff
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
+import android.app.KeyguardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -73,6 +74,7 @@ class ButtonPresser : AccessibilityService() {
         val name = packageManager.getApplicationInfo(packageName, 0).loadLabel(packageManager)
 
         return covered("Closing $name…") {
+            leaveLockScreen()
             startActivity(details)
             val labels = Buttons.forceStop + listOfNotNull(appString(settings, "force_stop"))
             val button = checkNotNull(waitFor({ it == settings }) { it.shows(labels) }) {
@@ -92,6 +94,7 @@ class ButtonPresser : AccessibilityService() {
     }
 
     fun closeRecents(): String = covered("Closing recent apps…") {
+        leaveLockScreen()
         val launcher = packageManager.resolveActivity(
             Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0
         )?.activityInfo?.packageName
@@ -183,6 +186,16 @@ class ButtonPresser : AccessibilityService() {
             Thread.sleep(600)
             mainThread.post { if (cover.isAttachedToWindow) windowManager.removeView(cover) }
         }
+    }
+
+    private fun leaveLockScreen() {
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        if (!keyguard.isKeyguardLocked) return
+        startActivity(
+            Intent(this, UnlockActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        )
+        check(waitUntil(15_000) { !keyguard.isKeyguardLocked }) { "the lock screen did not open" }
     }
 
     private fun isStopped(packageName: String) =

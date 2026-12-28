@@ -63,20 +63,28 @@ class ActionService : Service() {
             Action.CLOSE_APP -> {
                 val target = checkNotNull(app) { "no app chosen" }
                 check(target !in Apps.protectedPackages(this)) { "$target is protected" }
-                whileUnlocked { presser.forceStop(target) }
+                if (needsPin()) stopApp(target) else presser.forceStop(target)
             }
-            Action.CLOSE_RECENTS -> whileUnlocked { presser.closeRecents() }
+            Action.CLOSE_RECENTS -> 
+                if (needsPin()) "Playback paused. Recent apps can't be cleared while your phone needs its PIN."
+                else presser.closeRecents()
             Action.POWER_OFF -> powerOff(presser)
             Action.PAUSE_ALL, Action.PAUSE_APP -> error("handled above")
         }
     }
 
-    /** Settings and recent apps cannot be opened over a lock screen, so say so instead. */
-    private fun whileUnlocked(close: () -> String): String {
-        if (getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
-            return "Paused. Apps can't be closed while your phone is locked."
+    /** False for a swipe lock screen, and while Android keeps the phone unlocked in a trusted place. */
+    private fun needsPin() = getSystemService(KeyguardManager::class.java).isDeviceLocked
+
+    /** Android opens nothing behind a PIN, so ask the app itself to stop playing for good. */
+    private fun stopApp(app: String): String {
+        if (MediaListener.isEnabled(this)) MediaListener.stop(this, app)
+        Thread.sleep(1_500)
+        return if (getSystemService(AudioManager::class.java).isMusicActive) {
+            "Something is still playing, and apps can't be closed while your phone needs its PIN."
+        } else {
+            "Playback stopped."
         }
-        return close()
     }
 
     private fun powerOff(presser: ButtonPresser): String {

@@ -35,6 +35,12 @@ the store listing and the in-app consent sheet (already built). See the
 The [Manrope](https://github.com/googlefonts/manrope) font, under the SIL Open Font License (`licenses/`).
 
 ## Tested on
-An Android 11 emulator with the stock launcher: pause one app, close one app, close recent
-apps and turn off phone. Other makes, Samsung included, word and arrange these menus
-differently and still need trying. `adb logcat -s DozeOff` shows each button it pressed.
+An Android 11 emulator with the stock launcher, with the screen on and off:
+
+| Screen off with | Close one app | Close recent apps | Turn off phone |
+|---|---|---|---|
+| Swipe lock | Closes it | Clears them | Not tried |
+| PIN lock | Tells the app to stop playing | Pauses only | Turns off |
+
+Other makes, Samsung included, word and arrange these menus differently and still need
+trying. `adb logcat -s DozeOff` shows each button it pressed.
